@@ -1406,7 +1406,7 @@ app.whenReady().then(async () => {
         `${strip.low.buried} handle(s) under the strip`);
 
   // HYPACK started with Run as administrator produced no steps and no message.
-  // The strip now says so - and it is 132 pixels tall, so the check that matters
+  // The strip now says so - and it is 64 pixels tall, so the check that matters
   // most is that saying so does not push Pause and Stop out of it.
   console.log('\nthe strip says when it cannot see the program in front:');
   const shut = await win.webContents.executeJavaScript(`(async () => {
@@ -1419,7 +1419,8 @@ app.whenReady().then(async () => {
     // The strip as it is while recording.
     document.body.classList.add('compact');
     bar.hidden = false;
-    bar.style.width = '360px';
+    bar.style.width = '280px';
+    bar.style.height = '64px';
     elapsed.textContent = '00:42';
     await sleep(60);
     const before = { height: Math.round(bar.getBoundingClientRect().height) };
@@ -1434,7 +1435,11 @@ app.whenReady().then(async () => {
       shown: !line.hidden && getComputedStyle(line).display !== 'none',
       text: line.textContent,
       tooltip: line.title,
-      elapsedHidden: getComputedStyle(elapsed).display === 'none',
+      elapsedVisible: getComputedStyle(elapsed).display !== 'none',
+      titlebarHidden: getComputedStyle(document.querySelector('.windowbar')).display === 'none',
+      drag: getComputedStyle(bar).webkitAppRegion,
+      buttonsClickable: getComputedStyle(document.querySelector('.c-actions')).webkitAppRegion === 'no-drag',
+      clockInside: elapsed.getBoundingClientRect().right < stop.getBoundingClientRect().left,
       height: Math.round(b.height),
       stopInside: s.top >= b.top - 1 && s.bottom <= b.bottom + 1 && s.height > 0,
       oneLine: Math.round(line.getBoundingClientRect().height) <= 20,
@@ -1452,6 +1457,7 @@ app.whenReady().then(async () => {
     document.body.classList.remove('compact');
     bar.hidden = true;
     bar.style.width = '';
+    bar.style.height = '';
     elapsed.textContent = '';
     document.getElementById('notice-close').click();
     await sleep(60);
@@ -1461,7 +1467,11 @@ app.whenReady().then(async () => {
   check('the strip names the program it cannot see', shut.during.shown && /NmeaBridgeAcquisitionService64/.test(shut.during.text),
         JSON.stringify(shut.during.text));
   check('and says why', /administrator/.test(shut.during.text));
-  check('in place of the elapsed time, not beside it', shut.during.elapsedHidden);
+  check('the clock stays visible during a capture warning', shut.during.elapsedVisible);
+  check('the compact surface has no titlebar and can be dragged without blocking buttons',
+        shut.during.titlebarHidden && shut.during.drag === 'drag' && shut.during.buttonsClickable);
+  check('the clock and controls fit side by side at 280 by 64',
+        shut.before.height === 64 && shut.during.clockInside, JSON.stringify(shut.during));
   check('on one line', shut.during.oneLine);
   check('without making the strip any taller', shut.during.height === shut.before.height,
         `${shut.before.height}px -> ${shut.during.height}px`);
@@ -3458,6 +3468,218 @@ app.whenReady().then(async () => {
   check(`there are fields to check (${fields.length})`, fields.length >= 8);
   check('none of them is a white box in a dark window', platform.length === 0,
         platform.map((f) => `${f.id}=${f.bg}`).join(' '));
+
+  console.log('\nlanguage changes preserve the current edit:');
+  const languages = await win.webContents.executeJavaScript(`(async () => {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const byId = (id) => document.getElementById(id);
+    // Reopen the fixture, then leave unsaved edits in both editor and settings.
+    await showOpened(await window.bsr.openLibrary('C:/fake/session-1'));
+    await select('s1');
+    scopeChoice = { pids: [], label: 'Everything' };
+    byId('detail-text').value = 'Unfinished <user> edit — ação';
+    byId('session-name').value = 'My original recording';
+    byId('btn-settings').click();
+    await sleep(100);
+    byId('set-brand').value = 'Organização ainda não salva';
+    const choose = async (language) => {
+      const select = byId('set-language');
+      select.value = language;
+      select.dispatchEvent(new Event('change'));
+      for (let n = 0; n < 100 && document.documentElement.lang !== language; n++) await sleep(20);
+      await sleep(100);
+    };
+    const originalText = steps[0].text;
+    await choose('pt-BR');
+    const portuguese = {
+      language: document.documentElement.lang,
+      settings: byId('btn-settings').textContent,
+      placeholder: byId('session-name').placeholder,
+      accessible: byId('session-name').getAttribute('aria-label'),
+      scope: byId('btn-scope').textContent,
+      persisted: (await window.bsr.getSettings()).language,
+      edit: byId('detail-text').value,
+      brand: byId('set-brand').value,
+      selected: selectedId,
+      dialogOpen: byId('settings').open,
+      sessionName: byId('session-name').value,
+      recordedText: steps[0].text,
+    };
+    // New dynamic state must also use the language, beyond static HTML labels.
+    setState('paused');
+    portuguese.paused = byId('c-state').textContent;
+    portuguese.resume = byId('c-pause').textContent;
+    setState('idle');
+    const payload = '<img src=x onerror=alert(1)>';
+    showNotice(() => tr('scope.unavailable', { name: payload }));
+    portuguese.noticeIsText = byId('notice-text').textContent.includes(payload)
+      && !byId('notice-text').querySelector('img');
+    await choose('en');
+    const english = {
+      language: document.documentElement.lang,
+      settings: byId('btn-settings').textContent,
+      scope: byId('btn-scope').textContent,
+      edit: byId('detail-text').value,
+      persisted: (await window.bsr.getSettings()).language,
+    };
+    byId('settings').close();
+    await closeRecording();
+    await choose('pt-BR');
+    const afterClose = { dir: openDir, count: steps.length,
+      continueHidden: byId('btn-continue').hidden,
+      currentRows: document.querySelectorAll('.lib-row.current').length,
+      status: byId('status-text').textContent };
+    await choose('en');
+    return { portuguese, english, originalText, afterClose };
+  })()`);
+  const pt = languages.portuguese;
+  check('the real settings selector switches to Portuguese and persists it',
+        pt.language === 'pt-BR' && pt.persisted === 'pt-BR' && pt.settings === 'Configurações', JSON.stringify(pt));
+  check('placeholders and accessible names change too',
+        pt.placeholder === 'Gravação sem título' && pt.accessible === 'Nome da gravação');
+  check('new recording state uses Portuguese', pt.paused === 'Pausado' && pt.resume === 'Retomar');
+  check('changing language preserves unsaved editor and settings fields',
+        pt.edit === 'Unfinished <user> edit — ação' && pt.brand === 'Organização ainda não salva', JSON.stringify(pt));
+  check('the selected step, recording name and open dialog survive',
+        pt.selected === 's1' && pt.dialogOpen && pt.sessionName === 'My original recording');
+  check('recorded content is never rewritten', pt.recordedText === languages.originalText);
+  check('translated interpolated messages remain plain text', pt.noticeIsText);
+  check('switching back restores English, including canonical scope labels',
+        languages.english.language === 'en' && languages.english.persisted === 'en'
+        && languages.english.settings === 'Settings' && languages.english.scope === 'Capture: Everything'
+        && languages.english.edit === pt.edit, JSON.stringify(languages.english));
+  check('changing language after closing never reopens the previous recording',
+        languages.afterClose.dir === null && languages.afterClose.count === 0
+        && languages.afterClose.continueHidden && languages.afterClose.currentRows === 0
+        && languages.afterClose.status === 'Pronto', JSON.stringify(languages.afterClose));
+
+  const localizedPreload = path.join(preloadDir, 'preload-pt-BR.js');
+  fs.writeFileSync(localizedPreload, fs.readFileSync(preloadPath, 'utf8')
+    .replace('const SETTINGS = {', "const SETTINGS = { language: 'pt-BR',"));
+  const restarted = new BrowserWindow({ width: 940, height: 700, show: false,
+    webPreferences: { preload: localizedPreload, contextIsolation: true,
+      nodeIntegration: false, sandbox: false } });
+  await restarted.loadFile(path.join(RENDERER, 'index.html'));
+  const startup = await restarted.webContents.executeJavaScript(`(async () => {
+    for (let n = 0; n < 100 && document.documentElement.lang !== 'pt-BR'; n++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return { language: document.documentElement.lang,
+      selected: document.getElementById('set-language').value,
+      status: document.getElementById('status-text').textContent,
+      scope: document.getElementById('btn-scope').textContent,
+      settings: document.getElementById('btn-settings').textContent };
+  })()`);
+  check('a fresh window loads the saved Portuguese preference',
+        startup.language === 'pt-BR' && startup.selected === 'pt-BR'
+        && startup.settings === 'Configurações' && startup.status === 'Pronto'
+        && startup.scope === 'Capturar: Tudo', JSON.stringify(startup));
+
+  console.log('\nrecorded step titles use the selected language before editing:');
+  const stepTitles = await restarted.webContents.executeJavaScript(`(async () => {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const box = document.getElementById('detail-text');
+    const choose = async (language) => {
+      const selector = document.getElementById('set-language');
+      selector.value = language;
+      selector.dispatchEvent(new Event('change'));
+      for (let n = 0; n < 100 && document.documentElement.lang !== language; n++) await sleep(20);
+      await sleep(40);
+    };
+    const frame = { screenshot: 'steps/title.png',
+      point: { x: 100, y: 100 }, frame: { x: 0, y: 0, w: 600, h: 400 },
+      window: { title: 'Sample guide', process: 'sample.exe' } };
+    const first = { ...frame, id: 'title-tab', action: 'leftClick',
+      target: { name: 'Reports', controlType: 'TabItem' },
+      text: 'Clicked the "Reports" tab in "Sample guide"' };
+    const second = { ...frame, id: 'title-button', action: 'leftClick',
+      target: { name: 'Save', controlType: 'Button' },
+      text: 'Clicked the "Save" button in "Sample guide"' };
+    const authored = { ...second, id: 'title-authored', textEdited: true };
+    const blanks = [
+      { ...frame, id: 'title-photo', action: 'photo', text: '', textEdited: true, source: 'IMG_001.jpg' },
+      { id: 'title-note', action: 'note', text: '', textEdited: true },
+      { id: 'title-section', action: 'section', text: '', textEdited: true },
+    ];
+    const fixture = [first, second, authored, ...blanks];
+    const original = JSON.stringify(fixture);
+    await showOpened({ ok: true, dir: 'C:/fake/title-language', name: 'Title language',
+      steps: fixture });
+    const initial = { editor: box.value,
+      rows: [...document.querySelectorAll('#step-list .title')].map((node) => node.textContent),
+      unchanged: JSON.stringify(steps) === original };
+    const before = (await window.bsr.__updates()).length;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.dispatchEvent(new Event('blur'));
+    await sleep(340);
+    const noOp = { updates: (await window.bsr.__updates()).length - before,
+      unchanged: JSON.stringify(steps) === original };
+    await choose('en');
+    const english = box.value;
+    await choose('pt-BR');
+    const portuguese = box.value;
+    const edit = box.value + ' — confira o relatório';
+    box.value = edit;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await choose('en');
+    const pendingSurvived = box.value === edit;
+    await flushText();
+    const saved = (await window.bsr.__updates()).slice(before);
+    const edited = { ...steps.find((step) => step.id === first.id) };
+    await choose('pt-BR');
+    const afterSave = box.value;
+    await select(authored.id);
+    const custom = box.value;
+    await choose('en');
+    const customEnglish = box.value;
+    await choose('pt-BR');
+    const blankEditors = [];
+    for (const blank of blanks) {
+      await select(blank.id);
+      blankEditors.push(box.value);
+    }
+    return { initial, noOp, english, portuguese, edit, pendingSurvived,
+      saved, edited, afterSave, custom, customEnglish, blankEditors };
+  })()`);
+  check('Portuguese opens generated step titles in both the list and editor',
+        stepTitles.initial.editor === 'Clicou na aba "Reports" em "Sample guide"'
+        && stepTitles.initial.rows[0] === stepTitles.initial.editor, JSON.stringify(stepTitles.initial));
+  check('the next generated row omits only the repeated window context',
+        stepTitles.initial.rows[1] === 'Clicou no botão "Save"', JSON.stringify(stepTitles.initial.rows));
+  check('showing translated titles leaves the recorded data intact', stepTitles.initial.unchanged);
+  check('an unchanged input and blur do not save a translation as authored text',
+        stepTitles.noOp.updates === 0 && stepTitles.noOp.unchanged, JSON.stringify(stepTitles.noOp));
+  check('switching language refreshes an untouched generated editor title',
+        stepTitles.english === 'Clicked the "Reports" tab in "Sample guide"'
+        && stepTitles.portuguese === stepTitles.initial.editor, JSON.stringify(stepTitles));
+  check('a pending Portuguese edit survives a language switch', stepTitles.pendingSurvived);
+  check('editing saves the displayed Portuguese wording and marks the local step authored',
+        stepTitles.saved.length === 1 && stepTitles.saved[0].patch.text === stepTitles.edit
+        && stepTitles.edited.textEdited === true && stepTitles.afterSave === stepTitles.edit,
+        JSON.stringify(stepTitles.saved));
+  const { toImperative } = require('../ui/src/main/export');
+  check('the actual exporter retains the saved Portuguese title',
+        toImperative(stepTitles.edited, 'imperative', 'pt-BR') === stepTitles.edit);
+  check('custom English wording is preserved in either interface language',
+        stepTitles.custom === 'Clicked the "Save" button in "Sample guide"'
+        && stepTitles.customEnglish === stepTitles.custom, JSON.stringify(stepTitles));
+  check('an uncaptioned photo retains its source filename in the step list',
+        stepTitles.initial.rows[3] === 'IMG_001.jpg', JSON.stringify(stepTitles.initial.rows));
+  check('empty photo captions, notes and section headings stay empty in the editor',
+        stepTitles.blankEditors.length === 3 && stepTitles.blankEditors.every((text) => text === ''),
+        JSON.stringify(stepTitles.blankEditors));
+
+  const narrowLayout = await restarted.webContents.executeJavaScript(`(async () => {
+    await showOpened(await window.bsr.openLibrary('C:/fake/session-1'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return { width: innerWidth, scroll: document.documentElement.scrollWidth,
+      buttonsFit: [...document.querySelectorAll('.toolbar button')]
+        .filter((button) => !button.hidden)
+        .every((button) => button.getBoundingClientRect().right <= innerWidth) };
+  })()`);
+  check('Portuguese controls fit at the minimum window width with a recording open',
+        narrowLayout.scroll <= narrowLayout.width && narrowLayout.buttonsFit, JSON.stringify(narrowLayout));
+  restarted.destroy();
 
   console.log('\nthe page ran clean:');
   const alerts = await win.webContents.executeJavaScript('window.__alerts');

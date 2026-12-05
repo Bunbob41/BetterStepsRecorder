@@ -138,8 +138,9 @@ machine — there is no account, no telemetry and no network use of any kind.
    record (kept in the past tense, because it describes what was done). Name it,
    pick a template, and scope it to one application if you want everything else
    kept off the record.
-2. Do the thing you are documenting. The window shrinks to a small floating
-   strip so it is not in your way. `Ctrl+Shift+F9` pauses, `Ctrl+Shift+F10`
+2. Do the thing you are documenting. The window shrinks to a fixed 280 × 64
+   floating control without a title bar: elapsed time, pause/resume and stop.
+   Drag its background to move it; pauses freeze the clock. `Ctrl+Shift+F9` pauses, `Ctrl+Shift+F10`
    stops, from wherever you are.
 3. **Edit** — reword steps, drag to reorder them, add written steps for the
    instructions that are not clicks, add headings to group them into phases,
@@ -156,6 +157,14 @@ your recent recordings so you can pick one up again.
 
 Exports can carry your organisation's name, logo and a footer — set them in
 Settings.
+
+The interface is available in English and Brazilian Portuguese. Choose
+**Settings → Language → Português (Brasil)**; the choice applies immediately
+and is remembered. Generated titles in the step list and editor, exported
+instructions and document labels follow the selected language. Editing a title
+starts from its displayed translation. Authored content and captured application/control names keep their
+original wording; stored recordings are never rewritten by a language change.
+See [docs/LOCALIZATION.md](docs/LOCALIZATION.md) for adding another language.
 
 ## Building from source
 

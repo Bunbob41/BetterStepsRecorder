@@ -12,10 +12,22 @@ master record. This one is the map.
 
 ## 1. What the product is
 
+The interface can be used in English or Brazilian Portuguese. Choose the
+language in Settings; buttons, menus and messages change immediately and the
+choice is remembered next time. Exported instructions and document labels use
+that language too, with Portuguese versions of the included templates. Notes,
+edited wording, application/control names and custom templates retain their
+original text. The stored recording stays intact. More languages can be added
+through separate message catalogs; see [LOCALIZATION.md](LOCALIZATION.md).
+
 You press record. You do a task on your computer — clicking, typing, dragging.
 Every action is captured with a screenshot, and named in words: *Clicked the
 "Save" button in "Billing"*. You press stop, tidy the result, and export it as a
 document somebody else can follow.
+
+In File Explorer, clicking a file names the file itself rather than its
+"Name" column ("Nome" in Portuguese). This applies to newly captured steps;
+an older step that already contains the column label can be re-recorded.
 
 It replaces `PSR.exe`, the Problem Steps Recorder that shipped with Windows for
 years and was removed. PSR was crude but genuinely useful, and nothing replaced
@@ -1291,9 +1303,9 @@ the lines in the same places as the screen.
 
 ```mermaid
 flowchart LR
-    tool["Text tool"] --> click{"Click or drag?"}
-    click -- click --> label["One-line label"]
-    click -- drag --> box["Text box<br/>words wrap inside"]
+    tool["Text tool"] --> gesture{"Click or drag?"}
+    gesture -- click --> label["One-line label"]
+    gesture -- drag --> box["Text box<br/>words wrap inside"]
     box --> card["Card behind it<br/>any colour, solid to see-through"]
 ```
 
